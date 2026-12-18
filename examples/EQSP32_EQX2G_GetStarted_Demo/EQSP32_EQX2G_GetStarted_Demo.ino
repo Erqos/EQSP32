@@ -39,7 +39,11 @@
  * - SIM card inserted in the EQX2G:
  *   - If the SIM requires a PIN, set `EQX2G_SIM_PIN` to the correct PIN.
  *   - If no PIN is required, set `EQX2G_SIM_PIN` to an empty string "" and adjust the code accordingly.
- * - TinyGSM library and the EQX2G stream wrapper (`eqx2gStream`) properly integrated in the project.
+ * - TinyGSM library (Arduino Library Manager; this example is built with TinyGSM 0.13.0-rc.1)
+ *   attached to the EQX2G stream (`eqx2gStream`). The example includes the SIM800 driver of TinyGSM
+ *   (`modems/TinyGsmClientSIM800.h`) directly, so no modem define is needed. An EQX4G program includes
+ *   `modems/TinyGsmClientA7672x.h` with `eqx4gStream` in the same way, an EQXNB program
+ *   `modems/TinyGsmClientSIM7080.h` with `eqxnbStream`.
  * - USB connection to a PC with a Serial Monitor:
  *   - Baud rate: 115200
  *   - Line ending: typically "Newline" (`\n`) or "Both NL & CR" is recommended.
@@ -86,7 +90,8 @@
 
 
 #include <EQSP32.h>
-#include <TinyGsmClient.h>
+#include <TinyGsmCommon.h>                // TinyGSM (the Arduino IDE finds the library from this header)
+#include <modems/TinyGsmClientSIM800.h>   // EQX2G modem (SIM800) driver of TinyGSM
 
 // -------------------------------------------------------------
 // User configuration
@@ -97,7 +102,7 @@
 // Global objects
 // -------------------------------------------------------------
 EQSP32 eqsp32;
-TinyGsm eqx2g(eqx2gStream);   // Modem connected through EQX2G stream
+TinyGsmSim800 eqx2g(eqx2gStream);   // Modem connected through EQX2G stream
 
 EQTimer disconnectionTimer(2000);   // Check if EQX2G is unplugged
 
@@ -255,7 +260,7 @@ void queryNetworkInfo() {
     String op = eqx2g.getOperator();
     Serial.printf("  Operator: %s\n", op.c_str());
 
-    int reg = eqx2g.getRegistrationStatus();
+    int reg = static_cast<int>(eqx2g.getRegistrationStatus());   // TinyGSM 0.13 returns an enum
     Serial.printf("  Reg Status: %d\n", reg);
 }
 

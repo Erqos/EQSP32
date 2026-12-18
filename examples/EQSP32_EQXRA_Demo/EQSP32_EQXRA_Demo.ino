@@ -22,7 +22,7 @@
  * Requirements:
  * - EQSP32 controller with EQSP32 library installed.
  * - EQXRA expansion module connected to the EQSP32 expansion port.
- * - Arduino IDE: ESP32-S3, 8 MB flash, 8M with SPIFFS, ESP32 Arduino core v2.0.17.
+ * - Arduino IDE: ESP32-S3, 8 MB flash, 8M with SPIFFS, ESP32 Arduino core 3.3.12.
  * - Serial Monitor: 115200 baud.
  *
  * @author Erqos Technologies

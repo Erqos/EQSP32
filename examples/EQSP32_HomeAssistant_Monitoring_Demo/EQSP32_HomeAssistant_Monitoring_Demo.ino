@@ -33,8 +33,16 @@ EQSP32 eqsp32;
 #define TEMP_PIN  1   // Temperature sensor (TIN)
 
 // Home Assistant MQTT Entity Names
-std::string haTempSensorName = "Temperature Sensor";
-std::string haTempErrorName = "Temperature Sensor Error";  // Home Assistant binary sensor for error detection
+constexpr char haTempSensorName[] = "Temperature Sensor";
+constexpr char haTempErrorName[] = "Temperature Sensor Error";  // Home Assistant binary sensor for error detection
+
+// Home Assistant MQTT Entities (global: the library keeps a pointer to these tables)
+static const SensorEntityConfig haSensors[] = {
+    { haTempSensorName, 1, "°C", "mdi:thermometer", "temperature" },   // Temperature sensor
+};
+static const BinarySensorEntityConfig haBinarySensors[] = {
+    { haTempErrorName, "mdi:alert", "problem" },    // Binary sensor for sensor errors
+};
 
 // Loop Delay
 #define LOOP_DELAY_MS 1000  
@@ -52,8 +60,8 @@ void setup() {
     eqsp32.configTIN(TEMP_PIN, 3950, 10000); // NTC sensor with Beta 3950 and 10kΩ reference resistor
 
     // Register Home Assistant MQTT Entities
-    createDisplay_Sensor(haTempSensorName, 1, "°C", "mdi:thermometer", "temperature");  // Temperature sensor
-    createDisplay_BinarySensor(haTempErrorName, "mdi:alert", "problem");  // Binary sensor for sensor errors
+    createDisplay_Sensors(haSensors, sizeof(haSensors) / sizeof(haSensors[0]));
+    createDisplay_BinarySensors(haBinarySensors, sizeof(haBinarySensors) / sizeof(haBinarySensors[0]));
 
     // Publish initial values
     updateDisplay_Sensor(haTempSensorName, 0);           

@@ -36,8 +36,16 @@ EQTimer relayTimer;  // Timer instance for relay control
 #define RELAY_PIN 6   // Relay output pin
 
 // Home Assistant MQTT Entity Names
-std::string haRelayName = "Relay Control";  // Home Assistant switch entity for relay control
-std::string haTimerName = "Relay Timer";    // Home Assistant number entity for setting duration
+constexpr char haRelayName[] = "Relay Control";  // Home Assistant switch entity for relay control
+constexpr char haTimerName[] = "Relay Timer";    // Home Assistant number entity for setting duration
+
+// Home Assistant MQTT Entities (global: the library keeps a pointer to these tables)
+static const SwitchEntityConfig haSwitches[] = {
+    { haRelayName, "mdi:power" },               // Home Assistant switch for relay control
+};
+static const ValueEntityConfig haValues[] = {
+    { haTimerName, 1, 60, 0, "mdi:timer-outline" },     // Number entity (1s - 60s) for setting duration
+};
 
 // Loop Delay
 #define LOOP_DELAY_MS 1000  
@@ -54,8 +62,8 @@ void setup() {
     eqsp32.pinMode(RELAY_PIN, RELAY);
 
     // Register Home Assistant MQTT Entities
-    createControl_Switch(haRelayName, "mdi:power");     // Home Assistant switch for relay control
-    createControl_Value(haTimerName, 1, 60, 0, "mdi:timer-outline");  // Number entity (1s - 60s) for setting duration
+    createControl_Switches(haSwitches, sizeof(haSwitches) / sizeof(haSwitches[0]));
+    createControl_Values(haValues, sizeof(haValues) / sizeof(haValues[0]));
 
     // Publish initial values to Home Assistant
     updateControl_Switch(haRelayName, false);  // Ensure the switch starts OFF

@@ -12,26 +12,26 @@
  *
  * Before Compiling:
  *   - Use the standard EQSP32 board settings from the Erqos quickstart guide
- *     (https://erqos.com/resources/quickstart-guide/): ESP32-S3 board, ESP32 core v2,
+ *     (https://erqos.com/resources/quickstart-guide/): ESP32-S3 board, ESP32 core 3.3.12,
  *     Flash Size 8MB, Partition Scheme "8M with spiffs (3MB APP/1.5MB SPIFFS)".
  *   - Install "DashioESP" through the Library Manager. It pulls in "Dashio" and "MQTT".
  *   - Install NimBLE-Arduino 2.5.1, and keep exactly one copy. DashioESP pulls NimBLE in, so the
  *     sketch compiles its own copy alongside the one inside the EQSP32 precompiled archive. The
  *     two versions must match or the link fails with pages of "multiple definition" errors.
- *     EQSP32 v1.5.0 is built against 2.5.1. Using EQSP32 on its own needs no NimBLE install.
+ *     EQSP32 v2.0.0 is built against 2.5.1. Using EQSP32 on its own needs no NimBLE install.
  *   - The Library Manager also installs a standalone "Preferences" library as a declared
  *     DashioESP dependency. It is unnecessary on ESP32 but harmless: the Arduino resolver
  *     prefers the core's own copy over the standalone one, which declares "architectures=all".
  *     Leave it installed unless a build actually names it.
  *
- * Validated Library Versions:
- *   - DashioESP        1.2.18   ESP32 transport: BLE, TCP, MQTT, and Wi-Fi (DashioESP.h).
- *   - Dashio           1.2.4    Core Dash protocol and message builders, pulled in by DashioESP.
- *   - MQTT             2.5.2    arduino-mqtt by Joel Gahwiler, used by DashMQTT.
+ * Library Versions Used (EQSP32 v2.0.0, core 3.3.12):
+ *   - DashioESP        1.4.0    ESP32 transport: BLE, TCP, MQTT, and Wi-Fi (DashioESP.h).
+ *   - Dashio           1.2.5    Core Dash protocol and message builders, pulled in by DashioESP.
+ *   - MQTT             2.6.0    arduino-mqtt by Joel Gahwiler, used by DashMQTT.
  *   - NimBLE-Arduino   2.5.1    BLE stack required by DashioESP. MUST match the version EQSP32
  *                               is built against; see "Before Compiling".
- *   - EQSP32           1.5.0    Erqos EQSP32 library.
- *   - Arduino-ESP32    2.0.17   ESP32 core v2.
+ *   - EQSP32           2.0.0    Erqos EQSP32 library.
+ *   - Arduino-ESP32    3.3.12   ESP32 core 3.
  *
  *   Install DashioESP 1.2.18 or newer. Releases 1.2.3 onward target the NimBLE 2.x API and add
  *   the BLE reconnect and message-corruption fixes. Older releases target NimBLE 1.x and are

@@ -44,7 +44,8 @@
  *   terminal 3, and a voltage signal on terminal 1. Inputs that are not wired read 0.
  *
  * Requirements:
- * - Arduino ESP32 core 2.0.17 (ESP-IDF 4.4 HTTPS server).
+ * - Arduino ESP32 core 3.3.x (ESP-IDF 5 HTTPS server), built with core 3.3.12 and EQSP32 v2.0.0.
+ *   For core 2.0.17 use this example as shipped with EQSP32 v1.6.x.
  *
  * Features:
  * - The page requests the JSON every 5 seconds, one request at a time, and updates without reloading.
@@ -62,15 +63,10 @@
 #include <WiFi.h>
 #include <esp_https_server.h>
 #include <esp_heap_caps.h>
-#include <esp_idf_version.h>
 #include <esp_timer.h>
 #include <lwip/sockets.h>
 #include <inttypes.h>
 #include <math.h>
-
-#if ESP_IDF_VERSION_MAJOR != 4
-#error "This example uses the ESP-IDF 4.4 HTTPS server of Arduino ESP32 core 2.0.x."
-#endif
 
 
 // ================== SETTINGS ==================
@@ -356,8 +352,8 @@ static bool networkConnected() {
 
 static void startServer() {
     httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();     // 4 connections, oldest closed first
-    config.cacert_pem = (const uint8_t*)SERVER_CERT;            // In ESP-IDF 4.4 this is the server's own certificate
-    config.cacert_len = sizeof(SERVER_CERT);
+    config.servercert = (const uint8_t*)SERVER_CERT;            // The server's own certificate
+    config.servercert_len = sizeof(SERVER_CERT);
     config.prvtkey_pem = (const uint8_t*)SERVER_KEY;
     config.prvtkey_len = sizeof(SERVER_KEY);
     config.user_cb = tlsReady;
@@ -391,7 +387,7 @@ static void stopServer() {
 
 
 // ================== HANDSHAKE GUARD ==================
-// ESP-IDF 4.4 completes the TLS handshake inside the HTTPS server task. A client that opens a
+// The ESP-IDF HTTPS server completes the TLS handshake inside its own task. A client that opens a
 // connection and sends nothing would hold up every other client. This task shuts down connections
 // that have not completed the handshake after 3 s; the HTTPS server then closes and frees them.
 static const unsigned long HANDSHAKE_LIMIT_MS = 3000;
@@ -419,8 +415,9 @@ static bool httpsPeer(int fd, sockaddr_storage& peer, socklen_t& length) {
     return false;
 }
 
-// Called by the HTTPS server when a handshake has completed.
+// Called by the HTTPS server when a handshake has completed, and again when the session closes.
 static void tlsReady(esp_https_server_user_cb_arg_t* info) {
+    if (info->user_cb_state != HTTPD_SSL_USER_CB_SESS_CREATE) return;
     int fd = -1;
     if (esp_tls_get_conn_sockfd(const_cast<esp_tls_t*>(info->tls), &fd) != ESP_OK) return;
     int slot = fd - LWIP_SOCKET_OFFSET;

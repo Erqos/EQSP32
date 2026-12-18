@@ -13,22 +13,22 @@
  *
  * Before Compiling:
  *   - Use the standard EQSP32 board settings from the Erqos quickstart guide
- *     (https://erqos.com/resources/quickstart-guide/): ESP32-S3 board, ESP32 core v2,
+ *     (https://erqos.com/resources/quickstart-guide/): ESP32-S3 board, ESP32 core 3.3.12,
  *     Flash Size 8MB, Partition Scheme "8M with spiffs (3MB APP/1.5MB SPIFFS)".
  *   - Install "DashioESP" through the Library Manager. It pulls in "Dashio" and "MQTT".
  *   - Install NimBLE-Arduino 2.5.1, and keep exactly one copy. DashioESP pulls NimBLE in, so the
  *     sketch compiles its own copy alongside the one inside the EQSP32 precompiled archive. The
  *     two versions must match or the link fails with pages of "multiple definition" errors.
- *     EQSP32 v1.5.0 is built against 2.5.1. Using EQSP32 on its own needs no NimBLE install.
+ *     EQSP32 v2.0.0 is built against 2.5.1. Using EQSP32 on its own needs no NimBLE install.
  *
- * Validated Library Versions:
- *   - DashioESP        1.2.18   ESP32 transport: BLE, TCP, MQTT, and Wi-Fi (DashioESP.h).
- *   - Dashio           1.2.4    Core Dash protocol and message builders, pulled in by DashioESP.
- *   - MQTT             2.5.2    arduino-mqtt by Joel Gahwiler, used by DashMQTT.
+ * Library Versions Used (EQSP32 v2.0.0, core 3.3.12):
+ *   - DashioESP        1.4.0    ESP32 transport: BLE, TCP, MQTT, and Wi-Fi (DashioESP.h).
+ *   - Dashio           1.2.5    Core Dash protocol and message builders, pulled in by DashioESP.
+ *   - MQTT             2.6.0    arduino-mqtt by Joel Gahwiler, used by DashMQTT.
  *   - NimBLE-Arduino   2.5.1    BLE stack required by DashioESP. MUST match the version EQSP32
  *                               is built against; see "Before Compiling".
- *   - EQSP32           1.5.0    Erqos EQSP32 library.
- *   - Arduino-ESP32    2.0.17   ESP32 core v2.
+ *   - EQSP32           2.0.0    Erqos EQSP32 library.
+ *   - Arduino-ESP32    3.3.12   ESP32 core 3.
  *
  * Why Erqos IoT Is Disabled:
  *   - EQSP32 and DashIO are both complete IoT stacks, and each expects to own the device's
