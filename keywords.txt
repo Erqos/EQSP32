@@ -285,6 +285,7 @@ EQ_BLE_CONNECTED	LITERAL1
 EQ_BLE_ADVERTISING	LITERAL1
 EQ_BLE_SUBSCRIBED	LITERAL1
 EQ_BLE_NO_INIT	LITERAL1
+EQ_BLE_MANUAL	LITERAL1
 
 EQ_SUNDAY	LITERAL1
 EQ_MONDAY	LITERAL1
@@ -522,13 +523,3 @@ readGlobal_Topic	KEYWORD2
 readGlobal_TopicBOOL	KEYWORD2
 readGlobal_TopicFLOAT	KEYWORD2
 updateGlobal_Topic	KEYWORD2
-
-
-
-###########################################
-# MQTT Entity Creation - Single Entity API (KEYWORD2)
-###########################################
-createControl_Switch	KEYWORD2
-createControl_Value	KEYWORD2
-createDisplay_BinarySensor	KEYWORD2
-createDisplay_Sensor	KEYWORD2

@@ -101,6 +101,8 @@
  * 
  *  Time and uptime
  *  ---------------------------------------------------------------------------
+ * - setTimezone(tz, country, city) Set the time zone (POSIX string, e.g. EQ_TZ_CENTRAL_EUROPE).
+ * - getTimezone()                Read the time zone in use.
  * - printLocalTime()             Print the current local time.
  * - isLocalTimeSynced()          Check whether local time is synchronized.
  * - getLocalWeekDay()            Read local weekday.
@@ -150,11 +152,9 @@
  *
  *  Control entities
  *  ---------------------------------------------------------------------------
- * - createControl_Switches(items, count) Create multiple switch control entities. (Recommended)
- * - createControl_Values(items, count)   Create multiple numeric control entities. (Recommended)
- * - createControl_Texts(items, count)    Create multiple text control entities. (Recommended)
- * - createControl_Switch(name, icon)     Create one switch control entity.
- * - createControl_Value(name, min, max, decimals, icon) Create one numeric control entity.
+ * - createControl_Switches(items, count) Create multiple switch control entities.
+ * - createControl_Values(items, count)   Create multiple numeric control entities.
+ * - createControl_Texts(items, count)    Create multiple text control entities.
  *
  * - readControl_Switch(name)             Read a switch control value.
  * - readControl_Value(name)              Read a numeric control value.
@@ -166,10 +166,8 @@
  *
  *  Display / monitoring entities
  *  ---------------------------------------------------------------------------
- * - createDisplay_BinarySensors(items, count) Create multiple binary-sensor entities. (Recommended)
- * - createDisplay_Sensors(items, count)       Create multiple sensor entities. (Recommended)
- * - createDisplay_BinarySensor(name, icon, deviceClass) Create one binary-sensor entity.
- * - createDisplay_Sensor(name, decimals, unit, icon, deviceClass) Create one sensor entity.
+ * - createDisplay_BinarySensors(items, count) Create multiple binary-sensor entities.
+ * - createDisplay_Sensors(items, count)       Create multiple sensor entities.
  *
  * - readDisplay_BinarySensor(name)       Read a binary-sensor display value.
  * - readDisplay_Sensor(name)             Read a sensor display value.
@@ -189,6 +187,20 @@
 
 
 #include <Arduino.h>
+
+// Arduino-ESP32 core check. The precompiled library fits only the core it is built and tested on:
+// on another core it does not link, or it links and misbehaves. So the build stops here and says what to install.
+// The patch counts too: a newer 3.3.x patch can change core classes the library uses.
+#define EQSP32_CORE_MAJOR   3           // Arduino-ESP32 core this library is built and tested on: 3.3.12
+#define EQSP32_CORE_MINOR   3
+#define EQSP32_CORE_PATCH   12
+#define EQSP32_CORE_LINE    "3.3.12"
+static_assert((ESP_ARDUINO_VERSION_MAJOR == EQSP32_CORE_MAJOR) && (ESP_ARDUINO_VERSION_MINOR == EQSP32_CORE_MINOR)
+              && (ESP_ARDUINO_VERSION_PATCH == EQSP32_CORE_PATCH),
+              "This EQSP32 library is built for Arduino-ESP32 core " EQSP32_CORE_LINE ". "
+              "Install esp32 " EQSP32_CORE_LINE " in the Boards Manager (choose it in the version list). "
+              "For core 2.0.17, install EQSP32 library 1.6.x (choose it in the Library Manager's version list).");
+
 #if EQSP32_IOT_ENABLED
     #include <RadioLib.h>
 #endif
@@ -202,26 +214,32 @@
 #include <type_traits>     // For type traits utilities
 
 #include "driver/ledc.h"
-#include "driver/mcpwm.h"
 #include "driver/twai.h"
 
 
 #ifndef EQSP32_REMOVE_NOTES         // To disable EQSP32 notes during build use {#define EQSP32_REMOVE_NOTES} before {include "EQSP32.h"}
 // #warning "EQXIO NOTICE: New EQXIO firmware available. If you are using the EQXIO module, please update to latest firmware version, else the EQSP32 will reject it."
-#warning "EQXRA NOTICE: New EQXRA firmware available. If you are using the EQXRA module, please update to latest firmware version."
+// #warning "EQXRA NOTICE: New EQXRA firmware available. If you are using the EQXRA module, please update to latest firmware version."
 #endif
 
 
 #if EQSP32_IOT_ENABLED
 
-#define TINY_GSM_MODEM_SIM800       // Defined the modem type used for EQX2G (SIM800)
-
 #define EQ_USER_SPI     FSPI        // Do not use HSPI, as it is reserved for internal use
 
 
-// --- EQX2G - UART Bridge
-extern Stream& eqx2gStream;         // Use this directly to send serial messages to the EQX2G module, or attach it to a GSM library, like TinyGsm in <TinyGsmClient.h>
+// --- Cellular modules (EQX2G, EQX4G, EQXNB) - UART Bridge
+// One stream per module type. Use it directly to send serial messages to the module, or attach it to a GSM library,
+// like TinyGSM: the program includes the TinyGSM driver of its module (see the EQX2G example). A stream takes its
+// buffers only when its module is found; with no module it stays silent (nothing to read, writes are refused).
+// One module of each type is served.
+extern Stream& eqx2gStream;         // EQX2G (2G GSM/GPRS)
+extern Stream& eqx4gStream;         // EQX4G (4G LTE)
+extern Stream& eqxnbStream;         // EQXNB (NB-IoT / LTE-M)
+
 #define eqx2gSerial   eqx2gStream   // Use eqx2gStream or eqx2gSerial, it is the same
+#define eqx4gSerial   eqx4gStream   // Use eqx4gStream or eqx4gSerial, it is the same
+#define eqxnbSerial   eqxnbStream   // Use eqxnbStream or eqxnbSerial, it is the same
 
 
 // --- BLE NUS - Nordic UART Service (reference) -----------------------------
@@ -528,6 +546,10 @@ extern EQ_LoRaClass& eqsp32LoRa;
 // #define EQXLORA_ID          0xE0      // Lora/LoraWan module
 #if EQSP32_IOT_ENABLED
 #define EQX2G_ID            0xE1      // 2G GSM/GPRS module             (Supported)
+// 0xE2 reserved
+#define EQX4G_ID            0xE3      // 4G LTE module                  (Supported)
+// 0xE4 reserved
+#define EQXNB_ID            0xE5      // NB-IoT / LTE-M module          (Supported)
 #endif
 // ==============================================================
 
@@ -544,6 +566,8 @@ extern EQ_LoRaClass& eqsp32LoRa;
 
 #if EQSP32_IOT_ENABLED
 #define EQX2G_MACRO(idx, pin)     (MODULE_SHIFT(EQX2G_ID) | (MODULE_IDX_SHIFT(idx & 0x0F)) | (pin & PIN_MASK))        // (EQX Modules)
+#define EQX4G_MACRO(idx, pin)     (MODULE_SHIFT(EQX4G_ID) | (MODULE_IDX_SHIFT(idx & 0x0F)) | (pin & PIN_MASK))        // (EQX Modules)
+#define EQXNB_MACRO(idx, pin)     (MODULE_SHIFT(EQXNB_ID) | (MODULE_IDX_SHIFT(idx & 0x0F)) | (pin & PIN_MASK))        // (EQX Modules)
 #endif
 
 // Inline wrappers with default pin = 0. Modules are numbered from 1 per type, in scan order.
@@ -561,6 +585,8 @@ inline uint32_t EQXRA(int idx, int pin = 0) { return EQXRA_MACRO(idx, pin); }
 
 #if EQSP32_IOT_ENABLED
 inline uint32_t EQX2G(int idx = 1, int pin = 0) { return EQX2G_MACRO(idx, pin); }
+inline uint32_t EQX4G(int idx = 1, int pin = 0) { return EQX4G_MACRO(idx, pin); }
+inline uint32_t EQXNB(int idx = 1, int pin = 0) { return EQXNB_MACRO(idx, pin); }
 #endif
 
 // Maximum UTF-8 name text, excluding its terminating zero.
@@ -806,19 +832,19 @@ enum EQ_QencResolution : int {
     QENC_UP_DOWN = 11       // Pulses on the first terminal count up, pulses on the second count down: one count per pulse
 };
 
+enum EQ_EthernetStatus : uint8_t {
+    EQ_ETH_DISCONNECTED  = 0,   // Ethernet cable disconnected
+    EQ_ETH_CONNECTED,           // Online
+    EQ_ETH_PLUGGED_IN,          // Plugged in, not yet online
+    EQ_ETH_STOPPED
+};
+
 #if EQSP32_IOT_ENABLED
 enum EQ_WifiStatus : uint8_t {
     EQ_WF_DISCONNECTED  = 0,
     EQ_WF_CONNECTED,
     EQ_WF_RECONNECTING,
     EQ_WF_SCANNING
-};
-
-enum EQ_EthernetStatus : uint8_t {
-    EQ_ETH_DISCONNECTED  = 0,   // Ethernet cable disconnected
-    EQ_ETH_CONNECTED,           // Online
-    EQ_ETH_PLUGGED_IN,          // Plugged in, not yet online
-    EQ_ETH_STOPPED
 };
 
 enum EQ_MQTTBrokerStatus : uint8_t {
@@ -835,6 +861,10 @@ enum EQ_BleStatus : uint8_t {
     EQ_BLE_SUBSCRIBED,         // BLE client connected and subscribed to notifications
     EQ_BLE_NO_INIT = 0xFF      // BLE NOT initialized or NOT managed by EQSP32 library
 };
+
+// EQSP32Configs.bleBroadcastingMins: the library does not start Bluetooth at begin(), and the BOOT button and the
+// maintenance web page do not start it. The program starts it with startBle() and stops it with stopBle().
+#define EQ_BLE_MANUAL   -1
 #endif
 
 enum EQ_WeekDay : uint8_t {
@@ -846,6 +876,19 @@ enum EQ_WeekDay : uint8_t {
     EQ_FRIDAY,    // 5
     EQ_SATURDAY   // 6
 };
+
+// Time zones for setTimezone(): POSIX TZ strings, the format of the Arduino core's configTzTime().
+// Format: STD offset [DST [,start,end]]. The offset is the hours WEST of UTC, so UTC+2 is written "-2".
+// start/end: Mm.w.d[/hour] = month, week (5 = last), weekday (0 = Sunday), local hour of the switch (default 2).
+// Strings for other places: the POSIX table of the IANA time zone database (for example the zones.csv of the
+// posix_tz_db project).
+#define EQ_TZ_UTC               "UTC0"                              // UTC, no daylight saving
+#define EQ_TZ_CENTRAL_EUROPE    "CET-1CEST,M3.5.0,M10.5.0/3"        // Germany, France, Italy, Spain, Netherlands, Poland, ...
+#define EQ_TZ_EASTERN_EUROPE    "EET-2EEST,M3.5.0/3,M10.5.0/4"      // Greece, Cyprus, Romania, Bulgaria, Finland, ...
+#define EQ_TZ_UK                "GMT0BST,M3.5.0/1,M10.5.0"          // United Kingdom (Ireland and Portugal keep the same clock time)
+#define EQ_TZ_US_EASTERN        "EST5EDT,M3.2.0,M11.1.0"            // New York, Toronto
+#define EQ_TZ_US_PACIFIC        "PST8PDT,M3.2.0,M11.1.0"            // Los Angeles, Vancouver
+#define EQ_TZ_POSIX_MAX_LEN     64                                  // The longest string setTimezone() accepts
 
 // CAN Bus
 #define CanMessage      twai_message_t
@@ -870,6 +913,12 @@ enum EQSerialMode {
     RS485_RX,
 };
 
+#if !EQSP32_IOT_ENABLED
+// EQSP32_Lite: the two no-effect fields below are deprecated. GCC would also warn at the end of this struct (its
+// implicit constructor and copy use them) wherever an EQSP32Configs is made; only a program that sets one should.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 typedef struct
 {
 #if EQSP32_IOT_ENABLED
@@ -877,24 +926,36 @@ typedef struct
     int mqttBrokerPort = 1883;          // 1883: plain MQTT. 8883: MQTT over TLS
     std::string mqtt_broker_ca = "";    // CA certificate (PEM) for port 8883. Empty on 8883: the link is encrypted, but the broker's certificate is not checked
     std::string devSystemID = "";        // Developer system ID (assigned by the system's developer, hardcoded by developer, READ ONLY access by external app)
-    std::string userDevName = "";        // Device name (assigned by the end user, default value assigned on first flash, user has READ/WRITE access)
+#endif
+    std::string userDevName = "";        // Device name (assigned by the end user, default value assigned on first flash, user has READ/WRITE access). EQSP32_Lite: the Ethernet host name
+#if EQSP32_IOT_ENABLED
     std::string wifiSSID = "";          // (Optional) Default network SSID
     std::string wifiPassword = "";      // (Optional) Default network password
-    std::string staticIP = "0.0.0.0";   // (Default) (Optional) Leave as 0.0.0.0 to enable DHCP
+#endif
+    std::string staticIP = "0.0.0.0";   // (Default) (Optional) Ethernet static IP; leave as 0.0.0.0 to use DHCP. EQSP32: applies with disableErqosIoT = true. EQSP32_Lite: always applies
     std::string gateway = "0.0.0.0";
     std::string subnet = "0.0.0.0";
     std::string DNS = "0.0.0.0";
-#endif
     bool relaySequencer = false;
 #if EQSP32_IOT_ENABLED
     bool mqttDiscovery = false;
     bool disableErqosIoT = false;
+    bool disableArduinoOTA = false;     // (Optional) true: Arduino OTA does not start. No program update from the IDE's network port, and the unit does not answer to <name>.local (mDNS). About 7 KB more free RAM. With disableErqosIoT == true it is always off
+    bool disableMaintenancePage = false; // (Optional) true: the maintenance web page does not start. Nothing answers on port 8000: no page, no program upload, no restart or Bluetooth start from the page. About 1.5 KB more free RAM; with disableArduinoOTA also true, about 14 KB in all. With disableErqosIoT == true it is always off
     bool disableNetSwitching = false;
     bool disableSystemMQTTEntities = false; // (Optional) Set to true to disable the automatic publication and update of system entities (In/Out supply voltages, heartbeat, uptime, signal strength); any of these may be implemented in the developer's code
     bool mqttAutoUpdateStateFromCommand = true; // When enabled, for every received MQTT command topic the system will automatically update/publish the received value to the corresponding state topic. When disabled, the state topic of the entity is only updated by calling the corresponding update function ex. updateControl_Switch().
-    int bleBroadcastingMins = 3;        // Only if disableErqosIoT == false. BLE will broadcast for these many mins before turning off (setting to 0 makes BLE always available). If BLE turns off, pressing the BOOT button or webserver access is needed to reenable it.
+    int bleBroadcastingMins = 3;        // Only if disableErqosIoT == false. BLE will broadcast for these many mins before turning off (setting to 0 makes BLE always available). If BLE turns off, pressing the BOOT button or webserver access (not with disableMaintenancePage) is needed to reenable it. EQ_BLE_MANUAL: Bluetooth stays off (about 64 KB more free RAM) until the program calls startBle(); the program alone starts and stops it, and the BOOT button is free for the program
+#else
+    // EQSP32_Lite: kept so a program written for EQSP32 builds unchanged. They have no effect, and setting them gives a
+    // compiler warning: Lite has no IoT core, and it never starts or stops Wi-Fi.
+    [[deprecated("EQSP32_Lite has no IoT core: disableErqosIoT has no effect")]] bool disableErqosIoT = true;
+    [[deprecated("EQSP32_Lite never starts or stops Wi-Fi: disableNetSwitching has no effect")]] bool disableNetSwitching = true;
 #endif
 } EQSP32Configs;
+#if !EQSP32_IOT_ENABLED
+#pragma GCC diagnostic pop
+#endif
 
 
 class EQ_Private;       // Forward declaration of the nested private class
@@ -962,7 +1023,11 @@ class EQ_Private;       // Forward declaration of the nested private class
  *     configs.disableNetSwitching = false;      // Default false
  *
  *     // BLE advertising window (only used when disableErqosIoT == false)
- *     configs.bleBroadcastingMins = 3;          // 0 = always advertise, default 3 minutes
+ *     configs.bleBroadcastingMins = 3;          // 0 = always advertise, default 3 minutes, EQ_BLE_MANUAL = the program starts it (startBle())
+ *
+ *     // Program updates over the network (only used when disableErqosIoT == false)
+ *     configs.disableArduinoOTA      = false;   // Default false; true = no Arduino OTA and no <name>.local
+ *     configs.disableMaintenancePage = false;   // Default false; true = no maintenance web page (port 8000)
  *
  *     eqsp32.begin(configs, true);              // true enables verbose debug logs
  * }
@@ -999,6 +1064,12 @@ public:
      *   (including discovery when enabled).
      * - If `disableErqosIoT == true`, those internal IoT services are disabled, and the user application
      *   is responsible for any external networking behavior it needs.
+     * - OTA updates: with the IoT core on, the unit takes a new program over the network from Arduino OTA
+     *   (the IDE's network port, the device name) and from the maintenance web page (`http://<unit IP>:8000`).
+     *   The program can switch either one off: `EQSP32Configs::disableArduinoOTA`, `EQSP32Configs::disableMaintenancePage`.
+     *   NOTE: During an OTA update, any secure MQTT connection (TLS) is closed. A restart will be needed to start it again.
+     *   A successful update restarts the unit. After a failed update the unit keeps running the current program,
+     *   and the update can be tried again.
      *
      * @param eq_configs Optional startup configuration (MQTT broker, device identity, Wi-Fi defaults,
      *                   static IP settings, feature flags such as relay sequencer, discovery, etc.).
@@ -1297,14 +1368,19 @@ public:
      * For CAN pins, it returns the native ESP32 pin mapped on the CAN driver and deinitializes the CAN peripheral. It is up to the user to initialize the CAN peripheral based on their needs.
      *
      * Continuous (DMA) ADC sampling on an ADIO pin: terminals 1-8 are ESP32-S3 ADC1 channels, and the library itself
-     * uses ADC1 for its analog pin modes and for the supply monitoring. An application that starts the ADC in continuous
-     * mode (the `adc_digi_*` API) therefore takes ADC1 from the library. The library detects it and releases ADC1 for the
-     * rest of the run: it stops every internal ADC read, switches every terminal 1-8 in `AIN`, `RAIN`, `CIN`, `TIN` and, on
-     * hardware v1.2, `DIN` and `SWT` to `CUSTOM` (they read `-1`; a `CIN` shunt leaves the circuit), stops the supply monitoring
-     * (`readInputVoltage()` and `readOutputVoltage()` return `-1`) and keeps the under/over-voltage flags as they were.
-     * Nothing resumes when the DMA stops; a reboot restores normal operation. One system message announces the release
-     * when verbose output is enabled. One-shot reads (`analogRead()`, `adc1_get_raw()`) on a `CUSTOM` pin do not trigger
-     * this and work alongside the library.
+     * uses ADC1 for its analog pin modes and for the supply monitoring. Use the ESP-IDF continuous ADC API
+     * (`adc_continuous_new_handle()`, `adc_continuous_config()`, `adc_continuous_start()`, `adc_continuous_read()`),
+     * started after `begin()` on terminals taken with this function. Arduino's `analogContinuous()` cannot start while
+     * the library runs: Arduino-ESP32 core 3 refuses continuous mode while ADC1 pins are set up for single reads, and the
+     * library always has some. Starting a capture before `begin()` does not help either: `begin()` sets every terminal
+     * pin, which stops it.
+     * An application that starts a continuous capture takes ADC1 from the library. The library detects it and releases
+     * ADC1 for the rest of the run: it stops every internal ADC read, switches every terminal 1-8 in `AIN`, `RAIN`, `CIN`,
+     * `TIN` and, on hardware v1.2, `DIN` and `SWT` to `CUSTOM` (they read `-1`; a `CIN` shunt leaves the circuit), stops the
+     * supply monitoring (`readInputVoltage()` and `readOutputVoltage()` return `-1`) and keeps the under/over-voltage flags
+     * as they were. Nothing resumes when the DMA stops; a reboot restores normal operation. One system message announces
+     * the release when verbose output is enabled. One-shot reads (`analogRead()`, `analogReadMilliVolts()`) on a `CUSTOM`
+     * pin do not trigger this and work alongside the library.
      *
      * Start the continuous capture from `setup()`, `loop()` or a task running on core 1, where the library's system
      * manager also runs. A start issued from a task on core 0 can overlap one of the library's own ADC reads in time,
@@ -1357,7 +1433,7 @@ public:
      *
      * Special I/O modes:
      * - `SWT`: Debounced digital input. Call `configSWT()` after `pinMode()`.
-     * - `TIN`: NTC temperature input. On the EQSP32 main unit this is available on pins 1–8. `pinMode()` sets the default thermistor (Beta 3435, 10 kΩ); for another one call `configTIN()` after `pinMode()`. `readPin()` returns Celsius × 10.
+     * - `TIN`: NTC temperature input. On the EQSP32 main unit this is available on pins 1–8. `pinMode()` sets the default thermistor (Beta 3435, 10 kΩ); for another one call `configTIN()` after `pinMode()`. With `begin(true)`, the first `readPin()` of a terminal still on the default thermistor prints one system message as a reminder. `readPin()` returns Celsius × 10.
      * - `RELAY`: Relay-optimized POUT mode. Call `configRELAY()` after `pinMode()`.
      * - `RAIN`: Relative analog input. On the EQSP32 main unit this is available on pins 1–8 and returns 0–1000 relative to 5V VOut.
      *
@@ -1623,7 +1699,8 @@ public:
      * @param beta The beta coefficient value for temperature conversion. Default is 3435.
      * @param referenceResistance The reference resistance value for temperature conversion, in ohms. Default is 10000.
      * 
-     * @return true if the configuration is successful, false otherwise. Returns false if the provided pin index is out of range (1 to 8), or if the pin is not already configured in TIN mode.
+     * @return true if the configuration is successful, false otherwise. Returns false if the provided pin index is out of range (1 to 8).
+     * The pin mode is not checked: call this function after `pinMode(pinIndex, TIN)`, because `pinMode()` sets the default thermistor again.
      *
      * @note This function does not set the pin mode.
      * Configure the pin first using `pinMode(pinIndex, TIN)`;
@@ -2256,7 +2333,14 @@ public:
      * These system-level actions are handled internally by the EQSP32 core.
      * The user application may still read the button state, but the button
      * is actively used by the system.
-     * 
+     *
+     *Behavior with `bleBroadcastingMins = EQ_BLE_MANUAL` (IoT core enabled)
+     * - The EQSP32 core takes no action on the button: a press does not start
+     *   BLE, and a long press does not reset the network parameters.
+     * - The button is free for the application, as with the IoT core disabled.
+     *   The application can start BLE (`startBle()`) or clear the stored Wi-Fi
+     *   network (`clearWiFi()`) on a press itself.
+     *
      *Behavior when EQSP32 IoT core is DISABLED (`disableErqosIoT = true`)
      * - The EQSP32 core does not assign any system functionality to the button.
      * - The button state is fully available to the user application.
@@ -2438,6 +2522,7 @@ public:
      */
 #if EQSP32_IOT_ENABLED
     EQ_WifiStatus getWiFiStatus();
+#endif
 
 
     /**
@@ -2465,6 +2550,7 @@ public:
      * }
      */
     EQ_EthernetStatus getEthernetStatus();
+#if EQSP32_IOT_ENABLED
 
     /**
      * @brief Retrieves the current MQTT broker connection status of the EQSP32 module.
@@ -2511,7 +2597,8 @@ public:
      * - EQ_BLE_SUBSCRIBED (3): BLE is connected to a client and the client has subscribed
      *   to notification streams.
      * - EQ_BLE_NO_INIT (255): BLE has not been initialized or is not managed by the EQSP32
-     *   library (for example when Erqos IoT services are disabled).
+     *   library (for example when Erqos IoT services are disabled, or with
+     *   `bleBroadcastingMins = EQ_BLE_MANUAL` until the first `startBle()` has started it).
      * 
      * @return The current BLE status as an `EQ_BleStatus` enum.
      * 
@@ -2557,6 +2644,13 @@ public:
      * The function returns `false` if Wi-Fi cannot begin a connection attempt,
      * such as when no valid credentials are available or another condition is
      * preventing Wi-Fi startup.
+     * 
+     * Wi-Fi power save: with Erqos IoT handling enabled, the library runs Wi-Fi
+     * without power-save sleep, also while Bluetooth is on, so the EQSP32
+     * answers requests over Wi-Fi (ping, Modbus TCP, HTTP) in a few milliseconds.
+     * A program that prefers lower power can call `WiFi.setSleep(true)` after
+     * `begin()`; each request to the EQSP32 then waits for the router's next
+     * DTIM beacon (often 100 ms or more).
      * 
      * @param newSSID Optional new Wi-Fi SSID to use and store. If left empty,
      *                the EQSP32 uses the saved SSID & password from flash memory.
@@ -2657,9 +2751,27 @@ public:
      * If BLE is already advertising, connected, or has an active client
      * subscription, the function does not restart advertising and returns `false`.
      * 
+     * Advertising starts within about 50 ms and lasts a full advertising window
+     * (`bleBroadcastingMins`), as after a short press of the BOOT button.
+     *
+     * With `bleBroadcastingMins = EQ_BLE_MANUAL` the application alone starts
+     * and stops BLE:
+     * - The first call starts the BLE stack and advertising (within about
+     *   50 ms; `getBleStatus()` is `EQ_BLE_NO_INIT` until then). The stack
+     *   takes about 64 KB of RAM and keeps it until the next restart, also
+     *   after `stopBle()`.
+     * - It is refused (`false`) when less than 65 KB of RAM is free. With
+     *   verbose on, a system message gives the free RAM; with less than 80 KB
+     *   free, the start goes ahead with a warning.
+     * - Advertising has no window: it stays on until `stopBle()`, and it
+     *   starts again after an EQConnect client disconnects.
+     * - Called during a connection after `stopBle()`, it returns `true` and
+     *   advertising starts again after the disconnect.
+     *
      * @return `true` if BLE was ready and successfully started advertising,
      *         `false` if BLE was already advertising, connected, subscribed,
-     *         or could not start advertising.
+     *         or could not start advertising (also: too little free RAM for
+     *         the first start with `EQ_BLE_MANUAL`).
      * 
      * @example
      * if (eqsp32.startBle()) {
@@ -2684,11 +2796,18 @@ public:
      * remains active.
      * 
      * After stopping BLE advertising, the BLE status transitions from
-     * `EQ_BLE_ADVERTISING` to `EQ_BLE_DISCONNECTED`.
-     * 
+     * `EQ_BLE_ADVERTISING` to `EQ_BLE_DISCONNECTED`, within about 50 ms.
+     *
+     * With `bleBroadcastingMins = EQ_BLE_MANUAL`:
+     * - Advertising stays off until the next `startBle()`. The BLE stack keeps
+     *   its RAM until the next restart.
+     * - During a connection it returns `true`: the client stays connected, and
+     *   advertising does not start again after the disconnect.
+     *
      * @return `true` if BLE advertising was successfully stopped,
      *         `false` if BLE was not advertising, was not initialized,
-     *         had an active connection/subscription, or could not be stopped.
+     *         had an active connection/subscription, or could not be stopped
+     *         (with `EQ_BLE_MANUAL`: `false` only if BLE was already off).
      * 
      * @example
      * if (eqsp32.stopBle()) {
@@ -2770,6 +2889,7 @@ public:
      * @return String representing the device's current IP address, or "0.0.0.0" if offline.
      */
     String localIP();
+#endif
 
 
     /**
@@ -2777,13 +2897,41 @@ public:
      *
      * If the device is connected to Ethernet, this function returns its assigned
      * Ethernet IP address as a String.
-     * 
+     *
      * If Ethernet is not connected, the function returns "0.0.0.0", even if the device
      * is online via Wi-Fi.
      *
      * @return String representing the Ethernet IP address, or "0.0.0.0" if Ethernet is not connected.
      */
     String ethernetIP();
+
+
+    /**
+     * @brief Checks if the EQSP32 device is currently online via either Wi-Fi or Ethernet.
+     *
+     * This function determines whether the EQSP32 module is currently connected to a network.
+     * It returns true if either the Wi-Fi interface is connected (`EQ_WF_CONNECTED`) or the Ethernet interface
+     * is connected and online (`EQ_ETH_CONNECTED`). If neither interface is connected, it returns false.
+     *
+     * EQSP32_Lite: true if Ethernet is connected (`EQ_ETH_CONNECTED`), or if the program's own Wi-Fi station is
+     * connected and has an IP address. The library only reads the Wi-Fi state; it never starts or stops Wi-Fi.
+     * An access point that the program runs does not count as online.
+     *
+     * This is useful for checking network availability before attempting operations that require
+     * internet access.
+     *
+     * @return true if either Wi-Fi or Ethernet is connected and online, false otherwise.
+     *
+     * @example
+     * EQSP32 eqsp32;
+     * if (eqsp32.isDeviceOnline()) {
+     *     Serial.println("Device is online.");
+     * } else {
+     *     Serial.println("Device is offline.");
+     * }
+     */
+    bool isDeviceOnline();
+#if EQSP32_IOT_ENABLED
 
 
     /**
@@ -2801,29 +2949,6 @@ public:
 
 
     /**
-     * @brief Checks if the EQSP32 device is currently online via either Wi-Fi or Ethernet.
-     * 
-     * This function determines whether the EQSP32 module is currently connected to a network.
-     * It returns true if either the Wi-Fi interface is connected (`EQ_WF_CONNECTED`) or the Ethernet interface
-     * is connected and online (`EQ_ETH_CONNECTED`). If neither interface is connected, it returns false.
-     * 
-     * This is useful for checking network availability before attempting operations that require
-     * internet access.
-     * 
-     * @return true if either Wi-Fi or Ethernet is connected and online, false otherwise.
-     * 
-     * @example
-     * EQSP32 eqsp32;
-     * if (eqsp32.isDeviceOnline()) {
-     *     Serial.println("Device is online.");
-     * } else {
-     *     Serial.println("Device is offline.");
-     * }
-     */
-    bool isDeviceOnline();
-
-
-    /**
      * @brief Retrieves the user-defined name of the EQSP32 device.
      * 
      * This function returns the current name assigned to the EQSP32 device by the end user.
@@ -2832,7 +2957,7 @@ public:
      * 
      * The device name is internally applied in:
      * - BLE advertising and identification (takes effect only after reboot)
-     * - Web server hostname: access via `http://DeviceName.local:8000` (answered by the unit itself, mDNS, while the IoT core is on), via `http://DeviceName.home:8000` where the router uses .home, or via the IP address. Spaces from DeviceName are replaced with dashes and special characters are removed. After a device name change, a restart of the device might be needed
+     * - Web server hostname: access via `http://DeviceName.local:8000` (answered by the unit itself, mDNS, while the IoT core and Arduino OTA are on), via `http://DeviceName.home:8000` where the router uses .home, or via the IP address. Spaces from DeviceName are replaced with dashes and special characters are removed. After a device name change, a restart of the device might be needed
      * - Arduino OTA (used as the OTA target name)
      * - Home Assistant auto-discovery (used as the device name in the discovered MQTT device)
      * 
@@ -2919,6 +3044,45 @@ public:
 
 
     /**
+     * @brief Sets the time zone of the local-time functions, as the EQConnect app does.
+     *
+     * The zone is a POSIX TZ string, the format the Arduino core's configTzTime() takes. Use one of the
+     * EQ_TZ_... presets (EQ_TZ_CENTRAL_EUROPE, EQ_TZ_EASTERN_EUROPE, ...) or a string of your own: the offset is the
+     * hours west of UTC, so UTC+2 is written "-2" (see the presets for the format). A zone name such as
+     * "Europe/Athens" is not a POSIX TZ string and is refused. The library stores the zone in flash, reads it back,
+     * and only then applies it to the clock; the NTP time sync keeps running. The zone stays set after a restart.
+     * In EQSP32 with the IoT core on, EQConnect sets the same zone: the last one set applies.
+     * The call returns when this is done; it waits for the flash write, usually a few ms.
+     * A program can also set its own zone with configTzTime() (or setenv("TZ") and tzset()) and never call this
+     * function: with no zone set here or in EQConnect, the library leaves the zone of the clock as the program set it.
+     * A zone stored here is applied again at every begin().
+     *
+     * @param posixTz  POSIX TZ string, at most EQ_TZ_POSIX_MAX_LEN characters, e.g. EQ_TZ_EASTERN_EUROPE.
+     * @param country  (Optional) Country name, shown in EQConnect.
+     * @param city     (Optional) City name, shown in EQConnect.
+     * @return true when the zone is stored and in use. false when nothing changed: before begin(), for a string that
+     *         is empty, too long or not a POSIX TZ string, when the flash write fails, in a HIL run (the clock takes
+     *         no zone there), or when EQConnect is setting a zone at the same moment and does not finish within 1 s.
+     *
+     * @example
+     * eqsp32.begin();
+     * eqsp32.setTimezone(EQ_TZ_EASTERN_EUROPE, "Greece", "Athens");
+     * eqsp32.setTimezone("CST6CDT,M3.2.0,M11.1.0");     // US Central, a string of your own
+     */
+    bool setTimezone(String posixTz, String country = "", String city = "");
+
+    /**
+     * @brief Returns the time zone the clock uses, as a POSIX TZ string.
+     *
+     * The zone in use, whether setTimezone() or EQConnect set it (also after a restart) or the program set it with
+     * configTzTime(). A zone that was not applied never shows here, so comparing this string with the zone you set
+     * tells you whether that zone is in use.
+     *
+     * @return The POSIX TZ string, or "" when no zone is set (the clock then uses UTC).
+     */
+    String getTimezone();
+
+    /**
      * @brief Prints the current local time to the serial output in a human-readable format.
      * 
      * This function retrieves the current local time using the configured NTP server or default system time if the NTP is not synchronized. 
@@ -2934,7 +3098,6 @@ public:
      * EQSP32 eqsp32;
      * eqsp32.printLocalTime(); // Prints the current local time or logs an error if unavailable.
      */
-#if EQSP32_IOT_ENABLED
     void printLocalTime();
 
 
@@ -3249,7 +3412,6 @@ public:
      * }
      */
     int getLocalSecs();
-#endif
 
     /**
      * @brief Retrieves the number of full days the EQSP32 has been running since power-up.
@@ -3382,7 +3544,6 @@ public:
      * Serial.print("Current local timestamp: ");
      * Serial.println(ts);
      */
-#if EQSP32_IOT_ENABLED
     long getLocalUnixTimestamp();
 
 
@@ -3452,7 +3613,6 @@ public:
      * Serial.println(utcStr.c_str());
      */
     std::string getFormattedUnixTimestamp();
-#endif
 
 private:
     class EQ_Private;       // Forward declaration of the nested private class
@@ -3740,7 +3900,7 @@ struct TextEntityConfig {
 struct BinarySensorEntityConfig {
     const char* entity;         /* "Unnamed" */
     const char* icon;           /* "" */
-    const char* device_class;   /* "" */
+    const char* device_class;   /* "" */     // optional: a binary sensor type from https://www.home-assistant.io/integrations/binary_sensor/
 
     constexpr BinarySensorEntityConfig(const char* entity_ = "Unnamed",
                                         const char* icon_ = "",
@@ -3753,7 +3913,7 @@ struct SensorEntityConfig {
     int32_t decimals;           /* 0 */
     const char* unit;           /* "" */
     const char* icon;           /* "" */
-    const char* device_class;   /* "" */
+    const char* device_class;   /* "" */     // optional: a sensor type from https://www.home-assistant.io/integrations/sensor/
 
     constexpr SensorEntityConfig(const char* entity_ = "Unnamed",
                                 int32_t decimals_ = 0,
@@ -3775,10 +3935,6 @@ struct SensorEntityConfig {
 void createControl_Switches(const SwitchEntityConfig* items, size_t count);
 void createControl_Values(const ValueEntityConfig* items, size_t count);
 void createControl_Texts(const TextEntityConfig* items, size_t count);
-    // Using the above {createControl_Switches() and createControl_Values()} is highly recommended, avoid using the following functions for more than 20 entities
-void createControl_Switch(std::string entityName, std::string iconType_HA = "");
-void createControl_Value(std::string entityName, int minValue = 0, int maxValue = 1000, int decimals = 0, std::string iconType_HA = "");
-// void createControl_Text( ... );      // This is only supported via the TextEntityConfig array method
 
 bool readControl_Switch(const std::string& entityName);
 float readControl_Value(const std::string& entityName);
@@ -3794,12 +3950,6 @@ bool updateControl_Text(const std::string& entityName, String value, bool retain
         //  ------------------------
 void createDisplay_BinarySensors(const BinarySensorEntityConfig* items, size_t count);
 void createDisplay_Sensors(const SensorEntityConfig* items, size_t count);
-// Using the above {createDisplay_BinarySensors() and createDisplay_Sensors()} is highly recommended, avoid using the following functions for more than 20 entities
-
-// binSensorType_HA (which could be omitted) could be one of the binary sensor types listed at https://www.home-assistant.io/integrations/binary_sensor/
-void createDisplay_BinarySensor(std::string entityName, std::string iconType_HA = "", std::string binSensorType_HA = "");
-// sensorType_HA (which could be omitted) could be one of the sensor types listed at https://www.home-assistant.io/integrations/sensor/
-void createDisplay_Sensor(std::string entityName, int decimals = 0, std::string unit = "", std::string iconType_HA = "", std::string sensorType_HA = "");
 
 bool readDisplay_BinarySensor(const std::string& entityName);
 float readDisplay_Sensor(const std::string& entityName);
@@ -3816,7 +3966,7 @@ String readGlobal_Topic(const String& topicName);           // Read raw received
 bool   readGlobal_TopicBOOL(const String& topicName);       // Auto conversion to true/false
 float  readGlobal_TopicFLOAT(const String& topicName);      // Will try to convert the value to float
 
-bool updateGlobal_Topic(const String& topicName, const String& payload, bool retain = false);   // false = nothing sent: empty topic, client refused it, or client busy for over 100 ms (broker reconnect); retry later
+bool updateGlobal_Topic(const String& topicName, const String& payload, bool retain = false);   // false = nothing sent: empty topic, client refused it, client busy for over 100 ms (broker reconnect), or an EQConnect Wi-Fi scan is running; retry later
 
 #endif
 
